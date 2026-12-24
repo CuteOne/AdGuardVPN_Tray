@@ -12,10 +12,12 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "src"))
 from PySide6.QtCore import QCoreApplication
 
 from adguardvpn_tray.adapters.cli_adapter import CliAdapter
+from adguardvpn_tray.config.app_config import AppConfig
 from adguardvpn_tray.models.types import CliResult, ConnectionState
 from adguardvpn_tray.services import autostart, single_instance
 from adguardvpn_tray.services.command_runner import CommandRunner
 from adguardvpn_tray.services.poller import Poller
+from adguardvpn_tray.services.update_checker import UpdateChecker
 from adguardvpn_tray import constants
 
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures"
@@ -72,6 +74,37 @@ class StatusPollTests(unittest.TestCase):
         poller._on_status_result(CliResult(stdout="Conn", stderr="", returncode=-1, timed_out=True))
         self.assertEqual(statuses[0].state, ConnectionState.ERROR)
         self.assertEqual(statuses[0].raw_text, "Timed out reading VPN status")
+
+
+class UpdateCheckTests(unittest.TestCase):
+    def setUp(self):
+        self.config = AppConfig()
+        patcher = mock.patch.object(AppConfig, "save")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.checker = UpdateChecker(
+            mock.create_autospec(CliAdapter, instance=True), mock.create_autospec(CommandRunner, instance=True), self.config
+        )
+        self.finished, self.failed = [], []
+        self.checker.check_finished.connect(lambda available, _message: self.finished.append(available))
+        self.checker.check_failed.connect(self.failed.append)
+
+    def _check(self, stdout="", returncode=0, timed_out=False):
+        self.checker._on_check_result(CliResult(stdout=stdout, stderr="", returncode=returncode, timed_out=timed_out))
+
+    def test_failed_check_is_not_up_to_date_and_is_retried(self):
+        self._check("network error", returncode=1)
+        self._check("partial", returncode=-1, timed_out=True)
+        self.assertEqual(self.finished, [])
+        self.assertEqual(self.failed, ["network error", "Timed out checking for updates."])
+        self.assertIsNone(self.config.last_update_check_iso)
+
+    def test_completed_checks(self):
+        self._check("> AdGuard VPN v1.9.4 is now available")
+        self._check("You are up to date")
+        self.assertEqual(self.finished, [True, False])
+        self.assertEqual(self.failed, [])
+        self.assertIsNotNone(self.config.last_update_check_iso)
 
 
 class AutostartTests(unittest.TestCase):

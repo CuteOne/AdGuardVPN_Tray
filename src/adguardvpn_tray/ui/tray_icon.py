@@ -88,6 +88,7 @@ class TrayIcon(QSystemTrayIcon):
         self.poller.license_updated.connect(self._on_license_updated)
         self.poller.cli_missing.connect(self._on_cli_missing)
         self.update_checker.check_finished.connect(self._on_check_finished)
+        self.update_checker.check_failed.connect(self._on_check_failed)
         self.update_checker.update_finished.connect(self._on_update_finished)
         self.game_watcher.games_changed.connect(self._on_games_changed)
 
@@ -989,6 +990,14 @@ class TrayIcon(QSystemTrayIcon):
                 QMessageBox.information(None, "Up to date", message or "You're running the latest version.")
         elif available:
             self.notifier.notify("AdGuard VPN", "A CLI update is available. Open the tray menu to install it.")
+
+    def _on_check_failed(self, message: str) -> None:
+        # Background checks fail quietly (e.g. offline at login) and are retried within the hour.
+        if self._manual_update_check:
+            self._manual_update_check = False
+            self._record_error("update_check_failed", message)
+            reason = status_report.one_line(message) or "unknown error"
+            QMessageBox.warning(None, "Update check failed", f"Couldn't check for updates: {reason}")
 
     def _on_update_finished(self, success: bool, message: str) -> None:
         if success:

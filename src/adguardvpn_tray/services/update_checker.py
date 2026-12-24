@@ -13,6 +13,7 @@ _NO_UPDATE_MARKERS = ("no need to check", "up to date", "already up to date", "n
 class UpdateChecker(QObject):
     update_available = Signal(str)  # message
     check_finished = Signal(bool, str)  # available, message
+    check_failed = Signal(str)  # message
     update_finished = Signal(bool, str)  # success, message
 
     def __init__(self, cli: CliAdapter, runner: CommandRunner, config: AppConfig):
@@ -45,12 +46,18 @@ class UpdateChecker(QObject):
         self._runner.submit(self._cli.check_update, on_finished=self._on_check_result)
 
     def _on_check_result(self, result) -> None:
+        text = (result.stdout + result.stderr).strip()
+        lowered = text.lower()
+        up_to_date = any(marker in lowered for marker in _NO_UPDATE_MARKERS)
+        if result.returncode != 0 and not up_to_date:
+            # The check time isn't recorded, so the hourly timer tries again.
+            self.check_failed.emit("Timed out checking for updates." if result.timed_out else text)
+            return
+
         self._config.last_update_check_iso = datetime.now(timezone.utc).isoformat()
         self._config.save()
 
-        text = (result.stdout + result.stderr).strip()
-        lowered = text.lower()
-        available = result.returncode == 0 and not any(marker in lowered for marker in _NO_UPDATE_MARKERS) and bool(text)
+        available = not up_to_date and bool(text)
         self.check_finished.emit(available, text)
         if available:
             self.update_available.emit(text)
