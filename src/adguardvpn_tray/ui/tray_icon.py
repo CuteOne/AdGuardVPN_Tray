@@ -498,7 +498,10 @@ class TrayIcon(QSystemTrayIcon):
             return
         if result.returncode != 0:
             self._optimistic = None
-            message = strip_ansi(result.stderr or result.stdout).strip()
+            if result.timed_out:
+                message = "Timed out trying to connect."
+            else:
+                message = strip_ansi(result.stderr or result.stdout).strip()
             if reason == "auto_reconnect" and self._reconnect_attempts < constants.AUTO_RECONNECT_MAX_ATTEMPTS:
                 self._schedule_reconnect_retry()
                 return
