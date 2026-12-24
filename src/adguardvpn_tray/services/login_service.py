@@ -1,4 +1,5 @@
 import re
+import time
 
 import pexpect
 from PySide6.QtCore import QObject, QThread, Signal
@@ -10,6 +11,7 @@ _MENU_RE = re.compile(r"open link in browser", re.IGNORECASE)
 _URL_RE = re.compile(r"https://\S+")
 _SUCCESS_RE = re.compile(r"successfully logged in", re.IGNORECASE)
 _FAILURE_RE = re.compile(r"failed to get auth link|authentication failed|login failed|error", re.IGNORECASE)
+_CANCEL_CHECK_S = 0.25
 
 
 class LoginWorker(QObject):
@@ -38,14 +40,21 @@ class LoginWorker(QObject):
             self.finished.emit()
 
     def request_cancel(self) -> None:
+        # Called from the GUI thread, so only set the flag: the child belongs to the worker thread.
         self._cancel_requested = True
-        if self._child and self._child.isalive():
-            self._child.terminate(force=True)
+
+    def _expect(self, patterns: list, timeout: float) -> int:
+        """child.expect in short slices, so a cancel is noticed during the long waits."""
+        deadline = time.monotonic() + timeout
+        while True:
+            index = self._child.expect(patterns, timeout=_CANCEL_CHECK_S)
+            if patterns[index] is not pexpect.TIMEOUT or self._cancel_requested or time.monotonic() >= deadline:
+                return index
 
     def _do_login(self) -> None:
         child = self._child
 
-        index = child.expect([_MENU_RE, pexpect.EOF, pexpect.TIMEOUT], timeout=20)
+        index = self._expect([_MENU_RE, pexpect.EOF, pexpect.TIMEOUT], timeout=20)
         if self._cancel_requested:
             self.cancelled.emit()
             return
@@ -56,18 +65,18 @@ class LoginWorker(QObject):
         self.menu_ready.emit()
         child.sendline("b")
 
-        url_index = child.expect([_URL_RE, pexpect.EOF, pexpect.TIMEOUT], timeout=15)
+        url_index = self._expect([_URL_RE, pexpect.EOF, pexpect.TIMEOUT], timeout=15)
         if self._cancel_requested:
             self.cancelled.emit()
             return
         if url_index != 0:
             # menu may expect a bare keystroke rather than a line - retry without newline
             child.send("b")
-            url_index = child.expect([_URL_RE, pexpect.EOF, pexpect.TIMEOUT], timeout=10)
+            url_index = self._expect([_URL_RE, pexpect.EOF, pexpect.TIMEOUT], timeout=10)
         if url_index == 0:
             self.url_ready.emit(strip_ansi(child.after).strip())
 
-        result_index = child.expect(
+        result_index = self._expect(
             [_SUCCESS_RE, _FAILURE_RE, pexpect.EOF, pexpect.TIMEOUT],
             timeout=constants.LOGIN_TIMEOUT_S,
         )
@@ -103,8 +112,6 @@ class LoginService(QObject):
     cancelled = Signal()
     finished = Signal()
 
-    _cancel_signal = Signal()
-
     def __init__(self, binary_path: str):
         super().__init__()
         self.binary_path = binary_path
@@ -124,11 +131,14 @@ class LoginService(QObject):
         self._worker.cancelled.connect(self.cancelled)
         self._worker.finished.connect(self.finished)
         self._worker.finished.connect(self._thread.quit)
-        self._thread.finished.connect(self._thread.deleteLater)
-        self._cancel_signal.connect(self._worker.request_cancel)
 
         self._thread.started.connect(self._worker.run)
         self._thread.start()
 
-    def cancel(self) -> None:
-        self._cancel_signal.emit()
+    def stop(self) -> None:
+        """End the login if it's still running and wait for its thread (well under a second)."""
+        # Qt aborts the whole app if a QThread is destroyed while running, so this must
+        # happen before the service is dropped.
+        self._worker.request_cancel()
+        self._thread.quit()
+        self._thread.wait()

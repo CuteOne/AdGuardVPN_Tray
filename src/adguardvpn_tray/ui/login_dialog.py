@@ -35,7 +35,7 @@ class LoginDialog(QDialog):
         self._open_button.clicked.connect(self._open_url)
 
         self._buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
-        self._buttons.rejected.connect(self._on_cancel)
+        self._buttons.rejected.connect(self.reject)
 
         layout = QVBoxLayout(self)
         layout.addWidget(self._status_label)
@@ -53,7 +53,6 @@ class LoginDialog(QDialog):
         self._service.succeeded.connect(self._on_succeeded)
         self._service.failed.connect(self._on_failed)
         self._service.timed_out.connect(self._on_timed_out)
-        self._service.cancelled.connect(self._on_cancelled)
         self._service.start()
 
     def _on_menu_ready(self) -> None:
@@ -83,21 +82,12 @@ class LoginDialog(QDialog):
         error_reporter.report_error("login_failed", message)
         self._buttons.clear()
         self._buttons.addButton(QDialogButtonBox.StandardButton.Close)
-        self._buttons.rejected.connect(self.reject)
 
     def _on_timed_out(self) -> None:
         self._status_label.setText("Login timed out waiting for browser confirmation.")
         error_reporter.report_error("login_timeout", "Login timed out waiting for browser confirmation.")
         self._buttons.clear()
         self._buttons.addButton(QDialogButtonBox.StandardButton.Close)
-        self._buttons.rejected.connect(self.reject)
-
-    def _on_cancelled(self) -> None:
-        self.reject()
-
-    def _on_cancel(self) -> None:
-        self._service.cancel()
-        self.reject()
 
     def _copy_url(self) -> None:
         from PySide6.QtWidgets import QApplication
@@ -108,10 +98,10 @@ class LoginDialog(QDialog):
         if self._url:
             QDesktopServices.openUrl(QUrl(self._url))
 
-    def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
-        if not self._succeeded:
-            self._service.cancel()
-        super().closeEvent(event)
+    def done(self, result: int) -> None:
+        # Every way out (OK, Cancel, Escape, closing the window) ends up here.
+        self._service.stop()
+        super().done(result)
 
     @property
     def succeeded(self) -> bool:
