@@ -123,6 +123,48 @@ class DisconnectForQuitTests(unittest.TestCase):
         self.assertEqual(cli.status.call_count, 1 + constants.QUIT_DISCONNECT_VERIFY_ATTEMPTS)
 
 
+class HangingCliTests(unittest.TestCase):
+    """Without internet the CLI answers straight away but doesn't exit."""
+
+    def _cli(self, tmp, status_line):
+        path = pathlib.Path(tmp) / "adguardvpn-cli"
+        path.write_text(f"#!/bin/sh\necho '{status_line}'\nexec sleep 30\n")
+        path.chmod(0o755)
+        return CliAdapter(binary_path=str(path))
+
+    def test_printed_answer_is_used(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            status = vpn_control.read_status(self._cli(tmp, "VPN is disconnected"), timeout_s=1)
+            self.assertEqual(status.state, ConnectionState.DISCONNECTED)
+            status = vpn_control.read_status(self._cli(tmp, "Connected to ATLANTA in TUN mode, running on tun0"), timeout_s=1)
+            self.assertEqual(status.state, ConnectionState.CONNECTED)
+
+    def test_unclear_answer_is_still_unconfirmed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            status = vpn_control.read_status(self._cli(tmp, "Checking"), timeout_s=1)
+        self.assertEqual(status.state, ConnectionState.ERROR)
+        self.assertEqual(status.raw_text, "Timed out reading VPN status")
+
+    def test_quit_does_not_warn_when_the_vpn_is_off(self):
+        hung = CliResult(stdout=DISCONNECTED.stdout, stderr="", returncode=-1, timed_out=True)
+        cli = make_cli(statuses=[hung])
+        self.assertIsNone(vpn_control.disconnect_for_quit(cli, AppConfig(disconnect_on_quit=True)))
+        cli.disconnect.assert_not_called()
+
+    def test_quit_still_warns_when_the_vpn_stays_up(self):
+        hung = CliResult(stdout=CONNECTED.stdout, stderr="", returncode=-1, timed_out=True)
+        cli = make_cli(statuses=[hung] * 3)
+        outcome = vpn_control.disconnect_for_quit(cli, AppConfig(disconnect_on_quit=True), sleep=lambda _s: None)
+        self.assertFalse(outcome.verified)
+        self.assertIn("still connected to ATLANTA", outcome.message)
+
+    def test_polling_still_waits_for_a_completed_status(self):
+        # Keeps auto-connect at startup waiting for the network instead of trying while offline.
+        hung = CliResult(stdout=DISCONNECTED.stdout, stderr="", returncode=-1, timed_out=True)
+        status = vpn_control.status_from_result(hung)
+        self.assertEqual(vpn_control.startup_action(status, auto_connect_on_launch=True), StartupAction.UNDECIDED)
+
+
 class StartupActionTests(unittest.TestCase):
     def status(self, state):
         return ConnectionStatus(state=state, location="ATLANTA" if state == ConnectionState.CONNECTED else None)

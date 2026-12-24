@@ -40,7 +40,17 @@ def startup_action(status: ConnectionStatus, auto_connect_on_launch: bool) -> St
 
 
 def read_status(cli: CliAdapter, timeout_s: int) -> ConnectionStatus:
-    return status_from_result(cli.status(timeout=timeout_s))
+    """One-off status for disconnecting and quitting."""
+    result = cli.status(timeout=timeout_s)
+    if result.timed_out:
+        # Without internet the CLI prints the status at once, then hangs for up to 45 s
+        # before exiting - so a clear answer counts even though it had to be killed.
+        # The poller doesn't do this on purpose: treating an offline "disconnected" as
+        # settled would start auto-connects that can't succeed yet.
+        printed = parse_status(result.stdout, exit_code=0)
+        if printed.state != ConnectionState.ERROR:
+            return printed
+    return status_from_result(result)
 
 
 def status_from_result(result: CliResult) -> ConnectionStatus:
