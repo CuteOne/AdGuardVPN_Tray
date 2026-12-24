@@ -3,7 +3,7 @@ name = "adguardvpn-tray"
 version = "0.2.0"
 description = "KDE Plasma system tray application for managing AdGuard VPN via adguardvpn-cli"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
 dependencies = [
     "PySide6",
     "pexpect",
@@ -16,7 +16,7 @@ Homepage = "https://github.com/CuteOne/AdGuardVPN_Tray"
 adguardvpn-tray = "adguardvpn_tray.app:main"
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
