@@ -1,6 +1,6 @@
 [project]
 name = "adguardvpn-tray"
-version = "0.1.0"
+version = "0.2.0"
 description = "KDE Plasma system tray application for managing AdGuard VPN via adguardvpn-cli"
 requires-python = ">=3.11"
 license = { text = "MIT" }

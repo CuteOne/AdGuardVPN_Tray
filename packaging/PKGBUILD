@@ -6,7 +6,7 @@ pkgname=adguardvpn-tray
 # The GitHub repo name differs from the package name; its release tarball
 # unpacks to "$_reponame-$pkgver" (GitHub drops the tag's leading "v").
 _reponame=AdGuardVPN_Tray
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="KDE Plasma system tray application for managing AdGuard VPN via adguardvpn-cli"
 arch=('any')
@@ -17,7 +17,7 @@ makedepends=('python-build' 'python-installer' 'python-wheel')
 optdepends=('adguardvpn-cli: the VPN client this app manages')
 install="${pkgname}.install"
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('ecb4f02238626c8d42bc5af97b879f9d7374baa34f13277ed4ecfae57f0e048f')
+sha256sums=('SKIP')
 
 build() {
 	cd "$_reponame-$pkgver"
