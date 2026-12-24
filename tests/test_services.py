@@ -100,8 +100,11 @@ class UpdateCheckTests(unittest.TestCase):
         self.assertIsNone(self.config.last_update_check_iso)
 
     def test_completed_checks(self):
-        self._check("> AdGuard VPN v1.9.4 is now available")
-        self._check("You are up to date")
+        self._check(
+            "> AdGuard VPN v1.9.4 is now available\n"
+            "You can update to the latest version by running `adguardvpn-cli update`\n"
+        )
+        self._check("You are using the latest version\n", returncode=17)  # as printed by 1.9.4
         self.assertEqual(self.finished, [True, False])
         self.assertEqual(self.failed, [])
         self.assertIsNotNone(self.config.last_update_check_iso)

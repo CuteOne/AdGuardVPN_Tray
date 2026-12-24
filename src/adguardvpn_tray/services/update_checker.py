@@ -7,7 +7,9 @@ from adguardvpn_tray.adapters.cli_adapter import CliAdapter
 from adguardvpn_tray.config.app_config import AppConfig
 from adguardvpn_tray.services.command_runner import CommandRunner
 
-_NO_UPDATE_MARKERS = ("no need to check", "up to date", "already up to date", "no updates")
+# When current, the CLI prints "You are using the latest version" and exits with 17. Match on "using":
+# the notice for an available update also says "the latest version".
+_NO_UPDATE_MARKERS = ("using the latest version", "no need to check", "up to date", "already up to date", "no updates")
 
 
 class UpdateChecker(QObject):
