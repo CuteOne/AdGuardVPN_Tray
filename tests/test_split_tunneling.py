@@ -32,6 +32,13 @@ class ExclusionsParserTests(unittest.TestCase):
     def test_empty_list(self):
         self.assertEqual(parse_exclusions("Exclusions for \x1b[1mGENERAL\x1b[0m mode:\n\n"), [])
 
+    def test_update_notice_is_not_an_entry(self):
+        notice = (
+            "\n\n> AdGuard VPN v1.9.4 is now available\n"
+            "You can update to the latest version by running `adguardvpn-cli update`\n"
+        )
+        self.assertEqual(parse_exclusions(f"Exclusions for GENERAL mode:\nexample.org\n{notice}"), ["example.org"])
+
     def test_mode(self):
         self.assertEqual(parse_exclusion_mode("Current exclusion mode is \x1b[1mGENERAL\x1b[0m\n"), "general")
         self.assertEqual(parse_exclusion_mode("Current exclusion mode is SELECTIVE"), "selective")

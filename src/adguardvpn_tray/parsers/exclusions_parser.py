@@ -13,7 +13,8 @@ def parse_exclusions(stdout: str) -> list[str]:
     entries = []
     for line in strip_ansi(stdout).splitlines():
         line = line.strip()
-        if not line or line.startswith("Exclusions for"):
+        # Entries never contain spaces; the heading, hints and update notice the CLI prints around them do.
+        if not line or " " in line:
             continue
         entries.append(line)
     return entries
